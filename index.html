@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Galactic Snack 2.0 — Futurista</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%23039'%3E%3C/circle%3E%3C/svg%3E">
+<style>
+  html,body{height:100%;margin:0;background:#030017;color:#e6f7ff;font-family:Inter,Arial,Helvetica,sans-serif}
+  .wrap{max-width:980px;margin:12px auto;padding:10px}
+  header{display:flex;align-items:center;gap:12px}
+  h1{margin:0;font-size:20px}
+  #game{display:block;margin:12px auto;background:linear-gradient(180deg,#05021a 0%, #030017 100%);border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,0.7)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  button{padding:8px 12px;border-radius:8px;border:none;background:#0af;color:#012;cursor:pointer;font-weight:700}
+  .muted{opacity:.7}
+  label{font-size:14px}
+  .hud{display:flex;gap:10px;align-items:center;margin-left:auto;font-weight:700;color:#bfefff}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));padding:8px;border-radius:8px;}
+  #leaderboard{max-height:260px;overflow:auto;margin-top:8px;padding:8px;border-radius:8px}
+  .score-item{display:flex;justify-content:space-between;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,0.03)}
+  footer{margin-top:10px;font-size:13px;color:#9fb6c9}
+  input[type=text]{padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+  .small{font-size:13px;color:#9fb6c9}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <svg width="44" height="44" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#6ff"/><stop offset="1" stop-color="#0cf"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#g)"/><path d="M18 44 L32 18 L46 44 Z" fill="#012"/></svg>
+  <div><h1>Galactic Snack 2.0 — Futurista</h1><div class="small">Colete snacks, sobreviva a fases e dispute o ranking!</div></div>
+  <div class="hud panel">
+    <div>Pontos: <span id="score">0</span></div>
+    <div>Vida: <span id="lives">3</span></div>
+  </div>
+</header>
+
+<canvas id="game" width="880" height="520"></canvas>
+
+<div class="controls">
+  <button id="startBtn">Iniciar / Reiniciar</button>
+  <button id="muteBtn">Mudo</button>
+  <div style="display:flex;gap:8px;align-items:center">
+    <label>Jogador:</label>
+    <input id="playerName" type="text" placeholder="Seu nome (ex: Naju)" maxlength="20"/>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+    <label class="small">Leaderboard:</label>
+    <select id="mode">
+      <option value="public">Público (Firebase — precisa configurar)</option>
+      <option value="private">Privado (apenas neste navegador)</option>
+    </select>
+    <button id="uploadScore">Enviar pontuação</button>
+  </div>
+</div>
+
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+  <div style="flex:1;min-width:260px" class="panel">
+    <div><strong>Como ativar leaderboard público (Firebase)</strong></div>
+    <ol>
+      <li>Crie um projeto no <a href="https://console.firebase.google.com/" target="_blank">Firebase Console</a>.</li>
+      <li>Ative Realtime Database e nas regras permita leitura/escrita (temporariamente): <code>{"rules": {"scores": {"read": true, "write": true}}}</code></li>
+      <li>Na aba Project settings copie o snippet config e cole no arquivo <code>firebase-config.js</code> (opcional).</li>
+    </ol>
+    <div class="small">Ou use privado (localStorage) sem configuração.</div>
+  </div>
+
+  <div style="width:320px" class="panel">
+    <div><strong>Top Scores</strong></div>
+    <div id="leaderboard"></div>
+    <div style="margin-top:8px"><button id="clearLocal" class="muted">Limpar placar local</button></div>
+  </div>
+</div>
+
+<footer>Abra <strong>index.html</strong> no navegador. Para publicar no GitHub Pages suba todos os arquivos (index.html e firebase-config.js se usar Firebase).</footer>
+</div>
+
+<!-- Optional Firebase config file (create firebase-config.js with config object to enable public leaderboard) -->
+<script>
+// If you want to use Firebase public leaderboard, create file firebase-config.js in same folder with:
+// window.FIREBASE_CONFIG = {
+//   apiKey: "...",
+//   authDomain: "...",
+//   databaseURL: "https://.../",
+//   projectId: "...",
+//   storageBucket: "...",
+//   messagingSenderId: "...",
+//   appId: "..."
+// };
+</script>
+
+<script>
+// small built-in sounds (generated simple beeps)
+const sounds = {
+  collect: (()=>{const a=new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA='); return a})(),
+  hit: (()=>{const a=new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA='); return a})(),
+  levelup: (()=>{const a=new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA='); return a})(),
+};
+let music = new Audio();
+music.loop = true;
+music.src = "data:audio/mpeg;base64,//uQZAAAAAAAAAAAAAAAAAAAAAA..."; // placeholder (silent) - replace if desired
+
+let mute = false;
+document.getElementById('muteBtn').addEventListener('click', ()=>{
+  mute = !mute; document.getElementById('muteBtn').innerText = mute ? 'Som' : 'Mudo';
+  if(mute) { music.pause(); } else { music.play().catch(()=>{}); }
+});
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = canvas.width, H = canvas.height;
+
+let state = 'idle';
+let score = 0, lives = 3, level = 1;
+let player = {x: W/2-28, y: H-80, w:56, h:28, speed:6};
+let snacks = [], asteroids = [], bullets = [], boss = null;
+let ticks = 0, spawnTimer = 0;
+let playerNameInput = document.getElementById('playerName');
+
+function reset(){
+  score=0; lives=3; level=1; player.x=W/2-28; snacks=[]; asteroids=[]; bullets=[]; boss=null; ticks=0; spawnTimer=0; state='running';
+  document.getElementById('score').innerText = score;
+  document.getElementById('lives').innerText = lives;
+}
+
+document.getElementById('startBtn').addEventListener('click', ()=> reset() );
+window.addEventListener('keydown',(e)=>{ keys[e.key]=true; });
+window.addEventListener('keyup',(e)=>{ keys[e.key]=false; });
+
+let keys = {};
+
+// touch controls
+canvas.addEventListener('touchstart', handleTouch);
+canvas.addEventListener('touchmove', handleTouch);
+function handleTouch(e){ e.preventDefault(); const t=e.touches[0]; const rect=canvas.getBoundingClientRect(); const x=t.clientX-rect.left; player.x = Math.max(0, Math.min(W-player.w, x - player.w/2)); }
+
+function spawn(){
+  spawnTimer++;
+  if(level<3){
+    if(spawnTimer % Math.max(20, 60 - level*8) === 0) snacks.push({x:Math.random()*(W-16)+8, y:-12, r:10, vy:1.2+level*0.3});
+    if(spawnTimer % Math.max(50, 140 - level*12) === 0) asteroids.push({x:Math.random()*(W-28)+14, y:-30, r:16, vy:1.6+level*0.35});
+  } else if(level===3){
+    // rain of asteroids
+    if(spawnTimer % 6 === 0) asteroids.push({x:Math.random()*(W-28)+14, y:-30, r:14, vy:3+Math.random()*2});
+    if(spawnTimer % 30 === 0) snacks.push({x:Math.random()*(W-16)+8, y:-12, r:10, vy:1.2+level*0.3});
+    if(score>500 && !boss){ boss = {x:W/2, y:-120, w:180, h:120, hp:30, phase:0}; }
+  } else {
+    // later levels
+    if(spawnTimer % 8 === 0) asteroids.push({x:Math.random()*(W-28)+14, y:-30, r:14, vy:2.8+Math.random()});
+    if(spawnTimer % 40 === 0) snacks.push({x:Math.random()*(W-16)+8, y:-12, r:10, vy:1.6});
+  }
+}
+
+function update(){
+  if(state!=='running') return;
+  ticks++;
+  // player movement
+  if(keys['ArrowLeft']||keys['a']) player.x -= player.speed;
+  if(keys['ArrowRight']||keys['d']) player.x += player.speed;
+  player.x = Math.max(0, Math.min(W-player.w, player.x));
+  spawn();
+  // update snacks
+  for(let i=snacks.length-1;i>=0;i--){
+    snacks[i].y += snacks[i].vy;
+    if(checkCollisionCircleRect(snacks[i], player)){
+      snacks.splice(i,1); score+=10; if(!mute) sounds.collect.play();
+      document.getElementById('score').innerText = score;
+      if(score%100===0){ level++; if(!mute) sounds.levelup.play(); }
+    } else if(snacks[i].y>H+20) snacks.splice(i,1);
+  }
+  // asteroids
+  for(let i=asteroids.length-1;i>=0;i--){
+    asteroids[i].y += asteroids[i].vy;
+    if(checkCollisionCircleRect(asteroids[i], player)){
+      asteroids.splice(i,1); lives--; if(!mute) sounds.hit.play();
+      document.getElementById('lives').innerText = lives;
+      if(lives<=0){ state='gameover'; }
+    } else if(asteroids[i].y>H+40) asteroids.splice(i,1);
+  }
+  // boss logic
+  if(boss){
+    if(boss.y < 80) boss.y += 2;
+    else {
+      boss.phase = (ticks % 120) < 60 ? 0 : 1;
+      if(ticks % 20 === 0){ // boss shoots as asteroids
+        asteroids.push({x:boss.x + (Math.random()-0.5)*boss.w, y:boss.y + boss.h/2, r:18, vy:3});
+      }
+    }
+    // collisions with snacks as bullets (player can throw snacks? allow click to shoot)
+    for(let i=snacks.length-1;i>=0;i--){
+      let s = snacks[i];
+      if(s.y < 0) continue;
+    }
+  }
+}
+
+function checkCollisionCircleRect(c, r){
+  let closestX = clamp(c.x, r.x, r.x + r.w);
+  let closestY = clamp(c.y, r.y, r.y + r.h);
+  let dx = c.x - closestX; let dy = c.y - closestY;
+  return (dx*dx + dy*dy) < (c.r * c.r);
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+function drawBackground(){
+  // gradient + moving nebula
+  let g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#020017'); g.addColorStop(1,'#05011f');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  // stars
+  for(let i=0;i<60;i++){
+    ctx.fillStyle = i%3===0 ? '#9ff' : '#4f8';
+    let x = (i*97 + ticks*0.2) % W;
+    let y = (i*61 + ticks*0.4) % H;
+    ctx.fillRect(x,y, (i%7===0?2:1), (i%11===0?2:1));
+  }
+  // neon nebula arcs
+  for(let k=0;k<3;k++){
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(100,180,255,0.04)';
+    ctx.lineWidth = 80 - k*20;
+    ctx.arc(W/2 + Math.sin(ticks*0.002 + k)*120, H/2 - 40 + Math.cos(ticks*0.001+k)*30, 420 - k*40, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+function draw(){
+  drawBackground();
+  // player
+  ctx.save();
+  ctx.translate(player.x + player.w/2, player.y + player.h/2);
+  // ship body neon
+  ctx.fillStyle = '#cfefff';
+  ctx.beginPath(); ctx.moveTo(-28,12); ctx.lineTo(0,-18); ctx.lineTo(28,12); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#05f'; ctx.beginPath(); ctx.ellipse(0, -2, 12, 8, 0, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+  // snacks and asteroids
+  for(const s of snacks){
+    ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(s.x-3, s.y-8, 4,2);
+  }
+  for(const a of asteroids){
+    ctx.fillStyle = '#8b6b5f'; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#6a4f46'; ctx.fillRect(a.x-6, a.y-2, 4,2);
+  }
+  if(boss){
+    ctx.fillStyle = '#f5a'; ctx.fillRect(boss.x - boss.w/2, boss.y, boss.w, boss.h);
+    ctx.fillStyle = '#fff'; ctx.fillText('BOSS HP: ' + boss.hp, boss.x - 40, boss.y - 8);
+  }
+  // HUD overlay handled in HTML for score/lives
+  if(state==='idle'){
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(80, H/2 - 60, W - 160, 120);
+    ctx.fillStyle = '#fff'; ctx.font = '20px Arial'; ctx.fillText('Clique Iniciar para jogar', 120, H/2);
+  }
+  if(state==='gameover'){
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(80, H/2 - 80, W - 160, 160);
+    ctx.fillStyle = '#ff9999'; ctx.font = '36px Arial'; ctx.fillText('Game Over', W/2 - 90, H/2 - 10);
+    ctx.fillStyle = '#fff'; ctx.font = '18px Arial'; ctx.fillText('Pontuação final: ' + score, W/2 - 90, H/2 + 18);
+  }
+}
+
+function loop(){
+  update(); draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// --- Leaderboard (private via localStorage) ---
+const LB_KEY = 'galactic_snack_v2_local_scores';
+function getLocalScores(){ try{ return JSON.parse(localStorage.getItem(LB_KEY) || '[]'); }catch(e){ return []; } }
+function saveLocalScore(name, pts){
+  const arr = getLocalScores();
+  arr.push({name: name || 'Anon', score: pts, time: Date.now()});
+  arr.sort((a,b)=>b.score - a.score);
+  localStorage.setItem(LB_KEY, JSON.stringify(arr.slice(0,50)));
+  renderLeaderboard();
+}
+function clearLocal(){ localStorage.removeItem(LB_KEY); renderLeaderboard(); }
+document.getElementById('clearLocal').addEventListener('click', clearLocal);
+
+function renderLeaderboard(){
+  const mode = document.getElementById('mode').value;
+  const el = document.getElementById('leaderboard'); el.innerHTML = '';
+  if(mode === 'private'){
+    const arr = getLocalScores();
+    if(arr.length===0){ el.innerHTML = '<div class="small">Sem pontuações locais ainda.</div>'; return; }
+    arr.slice(0,20).forEach((s,i)=>{
+      const div = document.createElement('div'); div.className='score-item';
+      div.innerHTML = '<div>'+ (i+1) +'. '+ escapeHtml(s.name) +'</div><div>'+ s.score +'</div>';
+      el.appendChild(div);
+    });
+  } else {
+    // public mode: try Firebase if configured
+    if(window.FIREBASE_CONFIG && window.firebase){
+      // use Realtime DB
+      const dbRef = firebase.database().ref('scores').orderByChild('score').limitToLast(50);
+      dbRef.off(); dbRef.on('value', snap=>{
+        const data = snap.val(); if(!data){ el.innerHTML='<div class="small">Sem pontuações públicas.</div>'; return; }
+        const list = Object.values(data).sort((a,b)=>b.score - a.score).slice(0,50);
+        list.forEach((s,i)=>{
+          const div = document.createElement('div'); div.className='score-item';
+          div.innerHTML = '<div>'+ (i+1) +'. '+ escapeHtml(s.name) +'</div><div>'+ s.score +'</div>';
+          el.appendChild(div);
+        });
+      });
+    } else {
+      el.innerHTML = '<div class="small">Nenhuma configuração pública encontrada. Crie firebase-config.js conforme README.</div>';
+    }
+  }
+}
+renderLeaderboard();
+
+document.getElementById('uploadScore').addEventListener('click', ()=>{
+  const name = (document.getElementById('playerName').value || 'Anon').trim();
+  const mode = document.getElementById('mode').value;
+  if(mode==='private'){ saveLocalScore(name, score); alert('Pontuação salva localmente!'); }
+  else {
+    if(!window.FIREBASE_CONFIG){ alert('Firebase não configurado. Coloque firebase-config.js na mesma pasta.'); return; }
+    if(!window.firebase){ alert('Firebase SDK não carregado. Abra index.html pela web (requer internet).'); return; }
+    // push to realtime db
+    const ref = firebase.database().ref('scores');
+    ref.push({name: name, score: score, time: Date.now()}).then(()=>{ alert('Pontuação enviada ao ranking público!'); }).catch(err=>{ alert('Erro ao enviar: '+err.message); });
+  }
+});
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+
+// load firebase SDK if config present
+(function(){
+  const script = document.createElement('script');
+  script.src='https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js'; script.onload = ()=>{
+    const db = document.createElement('script'); db.src='https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js'; document.head.appendChild(db);
+    db.onload = ()=>{
+      if(window.FIREBASE_CONFIG){ firebase.initializeApp(window.FIREBASE_CONFIG); renderLeaderboard(); }
+    };
+  };
+  document.head.appendChild(script);
+})();
+</script>
+</body>
+</html>
